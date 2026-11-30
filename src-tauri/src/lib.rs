@@ -70,6 +70,18 @@ fn record_dropped_directories(app: &tauri::AppHandle, paths: &[PathBuf]) {
     };
 }
 
+fn is_readme_name(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "readme.md"
+            | "readme.markdown"
+            | "readme.mdown"
+            | "readme.mdwn"
+            | "readme.mkd"
+            | "readme.txt"
+    )
+}
+
 fn find_readme(directory: &Path, depth: usize) -> Option<PathBuf> {
     let mut entries: Vec<_> = std::fs::read_dir(directory)
         .ok()?
@@ -77,19 +89,8 @@ fn find_readme(directory: &Path, depth: usize) -> Option<PathBuf> {
         .collect();
     entries.sort_by_key(|entry| entry.file_name());
     for entry in &entries {
-        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
         let kind = entry.file_type().ok()?;
-        if kind.is_file()
-            && matches!(
-                name.as_str(),
-                "readme.md"
-                    | "readme.markdown"
-                    | "readme.mdown"
-                    | "readme.mdwn"
-                    | "readme.mkd"
-                    | "readme.txt"
-            )
-        {
+        if kind.is_file() && is_readme_name(&entry.file_name().to_string_lossy()) {
             return entry.path().canonicalize().ok();
         }
     }
@@ -107,6 +108,33 @@ fn find_readme(directory: &Path, depth: usize) -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn find_documents(directory: &Path, found: &mut Vec<PathBuf>) {
+    let mut entries: Vec<_> = std::fs::read_dir(directory)
+        .map(|dir| dir.filter_map(Result::ok).collect())
+        .unwrap_or_default();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in &entries {
+        if entry
+            .file_type()
+            .map(|kind| kind.is_file())
+            .unwrap_or(false)
+        {
+            if let Ok(path) = entry.path().canonicalize() {
+                found.push(path);
+            }
+        }
+    }
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "node_modules" {
+            continue;
+        }
+        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            find_documents(&entry.path(), found);
+        }
+    }
 }
 
 #[tauri::command]
@@ -136,6 +164,36 @@ fn resolve_document_path(app: tauri::AppHandle, path: String) -> Result<String, 
         .allow_file(&path)
         .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn resolve_dropped_paths(app: tauri::AppHandle, paths: Vec<String>) -> Result<Vec<String>, String> {
+    let mut documents = Vec::new();
+    for path in paths {
+        let path = PathBuf::from(path)
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        if path.is_dir() {
+            let allowed = {
+                let state = app.state::<DroppedDirectories>();
+                let directories = state.0.lock().map_err(|e| e.to_string())?;
+                directories.contains(&path)
+            };
+            if allowed {
+                find_documents(&path, &mut documents);
+            }
+        } else if path.is_file() && app.fs_scope().is_allowed(&path) {
+            documents.push(path);
+        }
+    }
+    let mut resolved = Vec::new();
+    for path in documents {
+        app.fs_scope()
+            .allow_file(&path)
+            .map_err(|e| e.to_string())?;
+        resolved.push(path.to_string_lossy().into_owned());
+    }
+    Ok(resolved)
 }
 
 #[tauri::command]
@@ -398,6 +456,7 @@ pub fn run() {
             startup_paths,
             authorize_document_directory,
             resolve_document_path,
+            resolve_dropped_paths,
             open_linked_document,
             preview_in_browser,
             #[cfg(desktop)]

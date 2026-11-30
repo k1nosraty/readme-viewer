@@ -44,6 +44,10 @@ test('dropped folder records its first document and supports Back and Forward', 
   } });
   window.dispatchEvent(drop);
   await harness.settle();
+  const dropped = window.RVApp.listTabs().filter(tab => tab.hasDocument);
+  assert.equal(dropped.map(tab => tab.name).join(','), 'README.md,guide.md');
+  window.RVApp.switchTab(dropped[0].id);
+  await harness.settle();
   assert.equal(window.RVApp.state.name, 'README.md');
   harness.click(window, document.querySelector('#preview a'));
   await harness.settle();
@@ -56,6 +60,51 @@ test('dropped folder records its first document and supports Back and Forward', 
   harness.click(window, document.getElementById('btnForward'));
   await harness.settle();
   assert.equal(window.RVApp.state.name, 'guide.md');
+});
+
+test('dropped folder opens every nested README in its own tab', async t => {
+  const { window, document } = await app(t);
+  const makeEntry = (name, path, text) => ({
+    name, fullPath: path, isFile: true,
+    file: resolve => resolve({ name, arrayBuffer: async () => new TextEncoder().encode(text).buffer })
+  });
+  const makeDir = (name, path, children) => ({
+    name, fullPath: path, isDirectory: true,
+    createReader() {
+      let sent = false;
+      return { readEntries(resolve) { const list = sent ? [] : children; sent = true; resolve(list); } };
+    }
+  });
+  const rootReadme = makeEntry('README.md', '/repo/README.md', '# Root');
+  const source = makeEntry('main.cpp', '/repo/main.cpp', 'int main() {}');
+  const config = makeEntry('config.json', '/repo/config.json', '{"ok":true}');
+  const photo = makeEntry('photo.png', '/repo/photo.png', 'not text');
+  const docsReadme = makeEntry('README.md', '/repo/docs/README.md', '# Docs');
+  const deepDoc = makeEntry('deep.md', '/repo/docs/api/v1/deep.md', '# Deep');
+  const hiddenReadme = makeEntry('README.md', '/repo/.git/README.md', '# Hidden');
+  const ignoredReadme = makeEntry('README.md', '/repo/node_modules/pkg/README.md', '# Ignored');
+  const docs = makeDir('docs', '/repo/docs', [
+    docsReadme, makeDir('api', '/repo/docs/api', [makeDir('v1', '/repo/docs/api/v1', [deepDoc])])
+  ]);
+  const root = makeDir('repo', '/repo', [
+    rootReadme, source, config, photo,
+    makeDir('.git', '/repo/.git', [hiddenReadme]),
+    makeDir('node_modules', '/repo/node_modules', [makeDir('pkg', '/repo/node_modules/pkg', [ignoredReadme])]),
+    docs
+  ]);
+  const drop = new window.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, 'dataTransfer', { value: {
+    types: ['Files'], files: [], items: [{ kind: 'file', webkitGetAsEntry: () => root }]
+  } });
+  window.dispatchEvent(drop);
+  await harness.settle(100);
+  const tabs = window.RVApp.listTabs().filter(tab => tab.hasDocument);
+  assert.equal(tabs.length, 5);
+  assert.equal(tabs.map(tab => tab.name).join(','), 'README.md,config.json,main.cpp,README.md,deep.md');
+  assert.equal(Array.from(document.querySelectorAll('#documentTabs .document-tab')).map(tab => tab.getAttribute('data-tab-id')).join(','),
+    tabs.map(tab => String(tab.id)).join(','));
+  assert.equal(window.RVApp.state.name, 'deep.md');
+  assert.equal(window.RVApp.state.folder.path, 'docs/api/v1/deep.md');
 });
 
 test('native directory links with dots are resolved by the native bridge', async t => {

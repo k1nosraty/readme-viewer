@@ -1386,6 +1386,9 @@
     var detected = Structured.detect(name, source);
     return language && detected === 'text' ? 'code:' + language : detected;
   }
+  function isSupportedDocument(name) {
+    return !!Code.language(name, '') || Structured.detect(name, '') !== 'text';
+  }
   function detectedFormat(doc) {
     return !doc.formatOverride && (doc.format === 'json' && !/\.json$/i.test(doc.name) ||
       doc.format === 'ini' && !/\.ini$/i.test(doc.name));
@@ -3609,12 +3612,14 @@
     var mdFile = files.filter(isMarkdown)[0] || files[0];
     var directories = entries.filter(function (x) { return x.isDirectory; });
 
-    // A folder was dropped: open its README and resolve links and images inside that folder.
+    // A folder was dropped: open every supported document inside it, each in its own tab.
     if (!mdFile && directories.length) {
       var root = directories[0];
-      findReadme(root, 0).then(function (entry) {
-        if (!entry) { toast(t('error.notFound'), 'error'); return; }
-        return openFolderEntry(root, entry, true);
+      findDocuments(root).then(function (entries) {
+        if (!entries.length) { toast(t('error.notFound'), 'error'); return; }
+        return entries.reduce(function (chain, entry) {
+          return chain.then(function () { return openFolderEntry(root, entry, true); });
+        }, Promise.resolve());
       }).catch(function (err) {
         toast(t('error.open', { name: entryName(directories[0]), reason: (err && err.message) || err }), 'error');
       });
@@ -3674,6 +3679,21 @@
         if (idx >= dirs.length) return null;
         return findReadme(dirs[idx++], depth + 1).then(function (found) { return found || next(); });
       })();
+    });
+  }
+
+  function findDocuments(entry) {
+    return readAll(entry).then(function (list) {
+      list.sort(function (a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); });
+      var found = list.filter(function (x) { return x.isFile && isSupportedDocument(x.name); });
+      var dirs = list.filter(function (x) {
+        return x.isDirectory && x.name.charAt(0) !== '.' && x.name !== 'node_modules';
+      });
+      var idx = 0;
+      return (function next(all) {
+        if (idx >= dirs.length) return all;
+        return findDocuments(dirs[idx++]).then(function (nested) { return next(all.concat(nested)); });
+      })(found);
     });
   }
 
@@ -4528,6 +4548,7 @@
     if (nativeAvailable()) {
       RV.Native.initialize({
         onTitlebar: applyTabLayout,
+        isSupportedFile: isSupportedDocument,
         openPath: function (path) {
           return workspaceReady.then(function () { return openNativePath(path, false, true); }).then(function (ok) {
             if (ok) setMode('preview');
