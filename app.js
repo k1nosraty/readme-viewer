@@ -3609,12 +3609,14 @@
     var mdFile = files.filter(isMarkdown)[0] || files[0];
     var directories = entries.filter(function (x) { return x.isDirectory; });
 
-    // A folder was dropped: open its README and resolve links and images inside that folder.
+    // A folder was dropped: open every README inside it, each in its own tab.
     if (!mdFile && directories.length) {
       var root = directories[0];
-      findReadme(root, 0).then(function (entry) {
-        if (!entry) { toast(t('error.notFound'), 'error'); return; }
-        return openFolderEntry(root, entry, true);
+      findReadmes(root, 0).then(function (entries) {
+        if (!entries.length) { toast(t('error.notFound'), 'error'); return; }
+        return entries.reduce(function (chain, entry) {
+          return chain.then(function () { return openFolderEntry(root, entry, true); });
+        }, Promise.resolve());
       }).catch(function (err) {
         toast(t('error.open', { name: entryName(directories[0]), reason: (err && err.message) || err }), 'error');
       });
@@ -3674,6 +3676,22 @@
         if (idx >= dirs.length) return null;
         return findReadme(dirs[idx++], depth + 1).then(function (found) { return found || next(); });
       })();
+    });
+  }
+
+  function findReadmes(entry, depth) {
+    if (depth > 3) return Promise.resolve([]);
+    return readAll(entry).then(function (list) {
+      list.sort(function (a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); });
+      var found = list.filter(function (x) { return x.isFile && README_RE.test(x.name); });
+      var dirs = list.filter(function (x) {
+        return x.isDirectory && x.name.charAt(0) !== '.' && x.name !== 'node_modules';
+      });
+      var idx = 0;
+      return (function next(all) {
+        if (idx >= dirs.length) return all;
+        return findReadmes(dirs[idx++], depth + 1).then(function (nested) { return next(all.concat(nested)); });
+      })(found);
     });
   }
 

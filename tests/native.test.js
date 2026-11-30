@@ -124,6 +124,50 @@ test('recent code files use the scoped open path and can be reselected after res
   assert.equal(picks[0].pickerMode, 'document');
   assert.equal(picks[0].filters, undefined);
 });
+test('Open dialogs start in the directory of the last opened document', async () => {
+  const picks = [], storage = new Map();
+  const window = { __TAURI_INTERNALS__: {}, RV: {}, localStorage: {
+    getItem: key => storage.get(key) || null,
+    setItem: (key, value) => storage.set(key, value)
+  } };
+  const { native } = adapter({
+    window,
+    open: async options => { picks.push(options.defaultPath); return '/docs/guides/README.md'; }
+  });
+  await native.pickOpen();
+  await native.pickOpen();
+  assert.equal(picks[0], undefined);
+  assert.equal(picks[1], '/docs/guides/');
+  const restarted = adapter({
+    window,
+    open: async options => { picks.push(options.defaultPath); return null; }
+  }).native;
+  await restarted.pickOpen();
+  assert.equal(picks[2], '/docs/guides/');
+});
+
+test('dropping a folder opens every README the native resolver returns', async () => {
+  const events = {}, opened = [], commands = [];
+  const { native } = adapter({
+    invoke: async (command, args) => {
+      commands.push([command, args]);
+      return command === 'resolve_dropped_paths' ? ['/repo/README.md', '/repo/docs/README.md'] : [];
+    },
+    listen: async (name, callback) => { events[name] = callback; },
+    getCurrentWindow: () => ({
+      onDragDropEvent: async callback => { events.drop = callback; },
+      onCloseRequested: async () => {},
+      destroy: async () => {}
+    })
+  });
+  await native.initialize({ openPath: async path => { opened.push(path); return true; }, confirmClose: async () => true });
+  events.drop({ payload: { type: 'drop', paths: ['/repo'] } });
+  await new Promise(resolve => setImmediate(resolve));
+  const drop = commands.find(([command]) => command === 'resolve_dropped_paths');
+  assert.equal(drop[1].paths.join(','), '/repo');
+  assert.deepEqual(opened, ['/repo/README.md', '/repo/docs/README.md']);
+});
+
 test('startup, native-open, drop and close confirmation share app hooks', async () => {
   const events = {}, opened = [], drags = [];
   let destroyed = 0, confirmation = false, prevented = 0;

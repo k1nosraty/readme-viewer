@@ -11,6 +11,16 @@ import { check } from '@tauri-apps/plugin-updater';
 const root = window;
 const available = () => !!root.__TAURI_INTERNALS__;
 const abort = () => new DOMException('Save cancelled.', 'AbortError');
+const LAST_DIRECTORY = 'rv.lastDirectory';
+let lastDirectory = null;
+try { lastDirectory = root.localStorage?.getItem(LAST_DIRECTORY) || null; } catch (_) { lastDirectory = null; }
+function rememberDirectory(path) {
+  if (/^content:/i.test(path)) return;
+  const parent = directory(path);
+  if (!parent || parent === lastDirectory) return;
+  lastDirectory = parent;
+  try { root.localStorage?.setItem(LAST_DIRECTORY, parent); } catch (_) { void 0; }
+}
 
 async function setupDesktopTitlebar(window, report, onTitlebar) {
   const byId = id => document.getElementById(id);
@@ -73,6 +83,7 @@ function directory(path) {
 }
 async function handle(path, name, authorize = true, writable = true, grantSavedAssets = true) {
   name = name || fileName(path);
+  if (authorize) rememberDirectory(path);
   const localMarkdown = !/^content:/i.test(path) && /\.(?:md|markdown|mdown|mdwn|mkd|txt)$/i.test(name);
   if (authorize && localMarkdown) {
     await invoke('authorize_document_directory', { path });
@@ -137,7 +148,8 @@ const Native = {
   checkUpdate() { return check({ timeout: 15000 }); },
   restart() { return invoke('restart_app'); },
   async pickOpen(defaultPath) {
-    const path = await open({ multiple: false, directory: false, pickerMode: 'document', defaultPath });
+    const path = await open({ multiple: false, directory: false, pickerMode: 'document',
+      defaultPath: defaultPath || lastDirectory || undefined });
     if (!path) return null;
     const local = !/^content:/i.test(path);
     if (local && !(await stat(path)).isFile) throw new Error('Expected a document file.');
@@ -240,6 +252,13 @@ const Native = {
         try { if (await hooks.openPath(path) === false) break; } catch (error) { report(error); break; }
       }
     };
+    const openDropped = async paths => {
+      let documents;
+      try { documents = await invoke('resolve_dropped_paths', { paths: paths || [] }); }
+      catch (error) { report(error); return; }
+      // Fall back to normal single-path handling when the resolver finds no documents.
+      return openPaths(documents?.length ? documents : paths);
+    };
     let checkingClose = false;
     const requestClose = async finish => {
       if (checkingClose) return;
@@ -253,7 +272,7 @@ const Native = {
       window.onDragDropEvent(event => {
         const data = event.payload;
         if (hooks.onDrag) hooks.onDrag(data.type === 'enter' || data.type === 'over');
-        if (data.type === 'drop') void openPaths(data.paths?.slice(0, 1));
+        if (data.type === 'drop') void openDropped(data.paths);
       }),
       window.onCloseRequested(event => {
         event.preventDefault();
