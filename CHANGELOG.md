@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 2.3.0 — 2026-11-30
+
+- Remember the last opened directory and use it as the starting location for subsequent file picker dialogs.
+- Support dropping folders onto the application and recursively open all supported files in separate tabs, including files in nested directories.
+
 ## 2.2.3 — 2026-11-17
 
 - Fix a rendering issue on Linux where maximizing the window on GNOME with X11 left part of the desktop visible. The document now fills the entire maximized window.

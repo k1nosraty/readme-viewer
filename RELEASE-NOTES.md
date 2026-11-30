@@ -1,9 +1,7 @@
-# README Viewer 2.2.3
+# README Viewer 2.3.0
 
-- Fix a rendering issue on Linux where maximizing the window on GNOME with X11 left part of the desktop visible. The document now fills the entire maximized window.
-- Preserve rounded corners when returning to the normal window size on composited desktops.
-
-This release also includes the desktop frame and title bar improvements from 2.2.2.
+- Remember the last opened directory and use it as the starting location for subsequent file picker dialogs, including across application restarts.
+- Support dropping folders onto the application and recursively discover all supported files, including those in nested directories. Open each file in a separate tab.
 
 ## Downloads and upgrades
 
