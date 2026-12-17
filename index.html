@@ -35,6 +35,8 @@
           <button class="menu-command" type="button" data-command="btnSaveAs"><span data-i18n="action.saveAs">Save as</span><kbd>Ctrl+Shift+S</kbd></button>
           <button class="menu-command" type="button" data-command="btnReload"><span data-i18n="action.reload">Reload from disk</span></button>
           <button class="menu-command" type="button" data-command="btnExport"><span data-i18n="action.export">Export as HTML</span></button>
+          <button class="menu-command" type="button" data-shell-action="exportPdf"><span data-i18n="action.exportPdf">Export as PDF…</span></button>
+          <button class="menu-command" type="button" data-command="btnPrint"><span data-i18n="action.print">Print…</span><kbd>Ctrl+P</kbd></button>
           <hr>
           <button type="button" class="menu-command" data-command="btnBack"><span data-i18n="action.back">Back (Alt+←)</span></button>
           <button type="button" class="menu-command" data-command="btnForward"><span data-i18n="action.forward">Forward (Alt+→)</span></button>
@@ -178,6 +180,7 @@
       <button type="button" class="btn btn-icon" id="btnSync" aria-pressed="true" data-i18n-title="toggle.sync" data-toolbar-item="sync"><i data-icon="sync" data-size="16"></i></button>
     </div>
     <div class="tgroup export-tools" data-toolbar-group="exportHelp">
+      <button type="button" class="btn btn-icon" id="btnPrint" data-i18n-title="action.print" data-i18n-aria="action.print" data-toolbar-item="print" disabled=""><i data-icon="printer" data-size="16"></i></button>
       <button type="button" class="btn btn-icon" id="btnExport" data-i18n-title="action.export" data-toolbar-item="export"><i data-icon="download" data-size="16"></i></button>
       <button type="button" class="btn btn-icon" id="btnHelp" data-i18n-title="action.help" data-toolbar-item="help"><i data-icon="help" data-size="16"></i></button>
     </div>
@@ -423,6 +426,72 @@
   </div>
 </div>
 
+<div class="modal" id="printPreviewModal" hidden>
+  <div class="modal-box print-modal-box" role="dialog" aria-modal="true" aria-labelledby="printPreviewTitle">
+    <div class="modal-head">
+      <h2 id="printPreviewTitle" data-i18n="print.title">Print preview</h2>
+      <span class="print-meta" id="printPageCount" role="status" aria-live="polite"></span>
+      <button type="button" class="btn btn-icon" id="btnPrintClose" data-i18n-title="action.close" data-i18n-aria="action.close" aria-label="Close"><i data-icon="close" data-size="16"></i></button>
+    </div>
+    <div class="print-layout">
+      <div class="print-controls">
+        <div class="print-field">
+          <label for="printPaper" data-i18n="print.paper">Paper size</label>
+          <select id="printPaper">
+            <option value="a4" data-i18n="print.paper.a4">A4</option>
+            <option value="letter" data-i18n="print.paper.letter">Letter</option>
+            <option value="legal" data-i18n="print.paper.legal">Legal</option>
+          </select>
+        </div>
+        <div class="print-field">
+          <label for="printOrientation" data-i18n="print.orientation">Orientation</label>
+          <select id="printOrientation">
+            <option value="portrait" data-i18n="print.portrait">Portrait</option>
+            <option value="landscape" data-i18n="print.landscape">Landscape</option>
+          </select>
+        </div>
+        <div class="print-field">
+          <label for="printMargins" data-i18n="print.margins">Margins</label>
+          <select id="printMargins">
+            <option value="compact" data-i18n="print.margins.compact">Compact</option>
+            <option value="normal" selected data-i18n="print.margins.normal">Normal</option>
+            <option value="wide" data-i18n="print.margins.wide">Wide</option>
+          </select>
+        </div>
+        <div class="print-field">
+          <label for="printTheme" data-i18n="print.theme">Colors</label>
+          <select id="printTheme">
+            <option value="light" data-i18n="print.theme.light">Light (ink-saving)</option>
+            <option value="current" data-i18n="print.theme.current">Match current theme</option>
+          </select>
+        </div>
+        <div class="print-field">
+          <label for="printScale" data-i18n="print.scale">Scale</label>
+          <div class="print-scale-row">
+            <input type="range" id="printScale" min="70" max="130" step="5" value="100" dir="ltr">
+            <output id="printScaleValue" for="printScale">100%</output>
+          </div>
+        </div>
+        <label class="reading-check"><input type="checkbox" id="printHeader" checked><span data-i18n="print.includeHeader">Include title and date</span></label>
+        <label class="reading-check"><input type="checkbox" id="printShowLinks"><span data-i18n="print.showLinks">Show link URLs</span></label>
+      </div>
+      <div class="print-stage" id="printStage">
+        <div class="print-sheet" id="printSheet">
+          <iframe id="printPreviewFrame" class="print-preview-frame" sandbox="allow-same-origin" data-i18n-title="print.previewLabel" title="Print preview sheet"></iframe>
+          <div class="print-page-guides" id="printPageGuides" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot print-modal-foot">
+      <span class="print-filename" id="printFileName" dir="auto"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="btnPrintCancel" data-i18n="action.cancel">Cancel</button>
+      <button type="button" class="btn" id="btnPrintPdf"><i data-icon="pdf" data-size="16"></i><span data-i18n="print.actionPdf">Export as PDF</span></button>
+      <button type="button" class="btn btn-primary" id="btnPrintNow"><i data-icon="printer" data-size="16"></i><span data-i18n="print.actionPrint">Print</span></button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="confirmModal" hidden>
   <div class="modal-box modal-box-sm" role="alertdialog" aria-modal="true"
        aria-labelledby="confirmTitle" aria-describedby="confirmBody">
@@ -487,6 +556,7 @@
   <button type="submit" class="btn btn-icon" data-i18n-title="appearance.apply" data-i18n-aria="appearance.apply" aria-label="Apply" title="Apply"><i data-icon="checkCircle"></i></button>
 </form>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<article id="printSurface" class="print-surface markdown-body" hidden></article>
 
 <script src="src/compat.js"></script>
 <script src="vendor/marked.umd.js"></script>
@@ -506,6 +576,7 @@
 <script src="src/highlight.js"></script>
 <script src="src/diagrams.js"></script>
 <script src="src/export.js"></script>
+<script src="src/print.js"></script>
 <script src="src/android.js"></script>
 <script src="src/native.js"></script>
 <script src="src/drafts.js"></script>

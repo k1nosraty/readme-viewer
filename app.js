@@ -28,6 +28,7 @@
   var VisualPreview = RV.VisualPreview;
   var Highlight = RV.Highlight;
   var Exporter = RV.Export;
+  var Print = RV.Print;
   function nativeAvailable() { return !!(RV.Native && RV.Native.available()); }
   function reportOpen(err, name) {
     if (err && err.name === 'AbortError') return;
@@ -1319,6 +1320,7 @@
     el.btnSave.disabled = !state.hasDocument;
     el.btnSaveAs.disabled = !state.hasDocument;
     el.btnReload.disabled = !state.handle;
+    el.btnPrint.disabled = !state.hasDocument;
     el.btnExport.disabled = !state.hasDocument;
 
     el.statusFile.textContent = state.hasDocument ? state.name : t('status.ready');
@@ -1805,8 +1807,7 @@
     }
   }
 
-  async function exportHtml() {
-    if (!state.hasDocument) return;
+  function prepareDocumentSnapshot(onReady) {
     render({ sync: true });
     var structured = !!structuredPreview;
     if (structuredPreview && structuredPreview.complete) structuredPreview.complete();
@@ -1818,34 +1819,236 @@
     var exportName = state.name, exportTheme = isDark() ? 'dark' : 'light';
     var exportDir = state.dirMode === 'auto' ? Direction.dominantDir(src) : state.dirMode;
     var fontSnapshot = RV.Fonts ? RV.Fonts.snapshot() : {};
-    if (RV.Fonts && (fontSnapshot.latin || fontSnapshot.persian)) await RV.Fonts.ready();
-    var exportFonts = RV.Fonts ? RV.Fonts.exportCss(fontSnapshot) : '';
-    if (RV.Diagrams && snapshot.querySelector('.code-block[data-lang="mermaid"]')) { await RV.Diagrams.render(snapshot); RV.Diagrams.cleanExport(snapshot); }
-    eachNode('.section-tools, .preview-edit-tools, .preview-edit-control, .file-view-switch', function (node) { node.remove(); }, snapshot);
-    eachNode('mark.rv-find', function (node) { node.replaceWith(document.createTextNode(node.textContent)); }, snapshot);
-    eachNode('[data-preview-fold]', function (node) { node.removeAttribute('data-preview-fold'); }, snapshot);
-    eachNode('.section-folded', function (node) { node.classList.remove('section-folded'); }, snapshot);
-    eachNode('input[type=checkbox]', function (box) {
-      if (box.checked) box.setAttribute('checked', '');
-      else box.removeAttribute('checked');
-      box.disabled = true;
-    }, snapshot);
-    var doc = Exporter.build({
-      title: exportName || 'README',
-      html: snapshot.innerHTML,
-      structured: structured,
-      fontCss: exportFonts,
-      theme: exportTheme,
-      lang: Direction.detectLanguage(src),
-      dir: exportDir
+    var needsFonts = !!(RV.Fonts && (fontSnapshot.latin || fontSnapshot.persian));
+    var needsDiagrams = !!(RV.Diagrams && snapshot.querySelector('.code-block[data-lang="mermaid"]'));
+    function finish() {
+      var exportFonts = RV.Fonts ? RV.Fonts.exportCss(fontSnapshot) : '';
+      if (needsDiagrams) RV.Diagrams.cleanExport(snapshot);
+      eachNode('.section-tools, .preview-edit-tools, .preview-edit-control, .file-view-switch', function (node) { node.remove(); }, snapshot);
+      eachNode('mark.rv-find', function (node) { node.replaceWith(document.createTextNode(node.textContent)); }, snapshot);
+      eachNode('[data-preview-fold]', function (node) { node.removeAttribute('data-preview-fold'); }, snapshot);
+      eachNode('.section-folded', function (node) { node.classList.remove('section-folded'); }, snapshot);
+      eachNode('input[type=checkbox]', function (box) {
+        if (box.checked) box.setAttribute('checked', '');
+        else box.removeAttribute('checked');
+        box.disabled = true;
+      }, snapshot);
+      var result = {
+        title: exportName || 'README',
+        html: snapshot.innerHTML,
+        structured: structured,
+        fontCss: exportFonts,
+        theme: exportTheme,
+        lang: Direction.detectLanguage(src),
+        dir: exportDir,
+        locale: I18n.getLocale()
+      };
+      return onReady ? onReady(result) : result;
+    }
+    if (!needsFonts && !needsDiagrams) return finish();
+    return Promise.resolve()
+      .then(function () { return needsFonts ? RV.Fonts.ready() : null; })
+      .then(function () { return needsDiagrams ? RV.Diagrams.render(snapshot) : null; })
+      .then(finish);
+  }
+
+  function exportHtml() {
+    if (!state.hasDocument) return;
+    return prepareDocumentSnapshot(function (snap) {
+      var doc = Exporter.build(snap);
+      var name = (snap.title || 'README').replace(/\.[^.]+$/, '') + '.html';
+      return download(doc, name, 'text/html;charset=utf-8').then(function () {
+        toast(t('info.exported', { name: name }), 'success');
+      }).catch(function (error) {
+        if (error && error.name === 'AbortError') return;
+        toast(t('error.save', { name: name, reason: error.message }), 'error');
+      });
     });
-    var name = (exportName || 'README').replace(/\.[^.]+$/, '') + '.html';
-    download(doc, name, 'text/html;charset=utf-8').then(function () {
-      toast(t('info.exported', { name: name }), 'success');
-    }).catch(function (error) {
-      if (error && error.name === 'AbortError') return;
-      toast(t('error.save', { name: name, reason: error.message }), 'error');
+  }
+
+  /* --------------------------------------------------- print preview & PDF */
+
+  var PRINT_STORAGE_KEY = 'rv.print';
+  var printState = {
+    focus: null,
+    mode: 'print',
+    snapshot: null,
+    options: Print ? Print.normalizeOptions() : null,
+    previousTitle: null
+  };
+
+  function loadPrintOptions() {
+    if (!Print) return null;
+    try {
+      var raw = localStorage.getItem(PRINT_STORAGE_KEY);
+      if (raw) return Print.normalizeOptions(JSON.parse(raw));
+    } catch (e) { void 0; }
+    return Print.normalizeOptions();
+  }
+
+  function savePrintOptions(options) {
+    try { localStorage.setItem(PRINT_STORAGE_KEY, JSON.stringify(options)); } catch (e) { void 0; }
+  }
+
+  function applyPrintOptionsToForm(options) {
+    if (!options) return;
+    $('printPaper').value = options.paper;
+    $('printOrientation').value = options.orientation;
+    $('printMargins').value = options.margins;
+    $('printTheme').value = options.theme;
+    $('printScale').value = String(options.scale);
+    $('printScaleValue').textContent = options.scale + '%';
+    $('printHeader').checked = !!options.includeHeader;
+    $('printShowLinks').checked = !!options.showLinks;
+  }
+
+  function readPrintOptionsFromForm() {
+    if (!Print) return null;
+    return Print.normalizeOptions({
+      paper: $('printPaper').value,
+      orientation: $('printOrientation').value,
+      margins: $('printMargins').value,
+      theme: $('printTheme').value,
+      scale: Number($('printScale').value),
+      includeHeader: $('printHeader').checked,
+      showLinks: $('printShowLinks').checked
     });
+  }
+
+  function formatPageCount(count) {
+    return t(count === 1 ? 'print.pages' : 'print.pagesPlural', { count: count });
+  }
+
+  function updatePrintPageMetrics() {
+    if (!Print || el.printPreviewModal.hidden) return;
+    var frame = $('printPreviewFrame');
+    var sheet = $('printSheet');
+    var guides = $('printPageGuides');
+    var opts = printState.options || Print.normalizeOptions();
+    var dim = Print.dimensionsMm(opts);
+    var sheetWidth = sheet.clientWidth || (opts.orientation === 'landscape' ? 760 : 620);
+    var singlePageHeight = Math.max(320, Math.round(sheetWidth * (dim.heightMm / dim.widthMm)));
+    var contentHeight = singlePageHeight;
+    try {
+      var doc = frame.contentDocument;
+      if (doc && doc.documentElement) {
+        var measured = Math.max(doc.documentElement.scrollHeight || 0, doc.body ? doc.body.scrollHeight : 0);
+        if (measured > 0) contentHeight = Math.max(singlePageHeight, measured);
+      }
+    } catch (e) { void 0; }
+    frame.style.height = contentHeight + 'px';
+    var pages = Print.estimatePages(contentHeight, sheetWidth, opts);
+    $('printPageCount').textContent = formatPageCount(pages);
+    guides.replaceChildren();
+    for (var i = 1; i < pages; i++) {
+      var line = document.createElement('div');
+      line.className = 'print-page-guide';
+      line.style.top = Math.round(i * singlePageHeight) + 'px';
+      guides.appendChild(line);
+    }
+  }
+
+  function refreshPrintPreview() {
+    if (!Print || !printState.snapshot) return;
+    var opts = printState.options || Print.normalizeOptions();
+    var resolvedTheme = Print.resolveTheme(opts, printState.snapshot.theme);
+    var sheet = $('printSheet');
+    sheet.setAttribute('data-print-theme', resolvedTheme);
+    sheet.style.maxWidth = opts.orientation === 'landscape' ? '820px' : '640px';
+    $('printScaleValue').textContent = opts.scale + '%';
+    $('printFileName').textContent = Print.suggestedPdfName(printState.snapshot.title);
+    var html = Print.buildPreviewDocument(printState.snapshot, opts);
+    var frame = $('printPreviewFrame');
+    frame.srcdoc = html;
+    $('printPageCount').textContent = formatPageCount(1);
+  }
+
+  function cleanupPrintSurface() {
+    if (printState.previousTitle !== null) {
+      document.title = printState.previousTitle;
+      printState.previousTitle = null;
+    }
+    document.documentElement.removeAttribute('data-rv-printing');
+    var style = $('printPageStyle');
+    if (style && style.parentNode) style.parentNode.removeChild(style);
+    if (el.printSurface) {
+      el.printSurface.hidden = true;
+      el.printSurface.replaceChildren();
+    }
+  }
+
+  async function openPrintPreview(mode) {
+    if (!state.hasDocument || !Print) return;
+    printState.mode = mode === 'pdf' ? 'pdf' : 'print';
+    printState.focus = document.activeElement;
+    if (RV.Shell) {
+      printState.focus = RV.Shell.popupFocusTarget(printState.focus);
+      RV.Shell.close();
+    }
+    printState.options = loadPrintOptions();
+    applyPrintOptionsToForm(printState.options);
+    var isPdf = printState.mode === 'pdf';
+    $('printPreviewTitle').textContent = t(isPdf ? 'print.titlePdf' : 'print.title');
+    $('btnPrintPdf').classList.toggle('btn-primary', isPdf);
+    $('btnPrintNow').classList.toggle('btn-primary', !isPdf);
+    printState.snapshot = await prepareDocumentSnapshot();
+    el.printPreviewModal.hidden = false;
+    refreshPrintPreview();
+    (isPdf ? $('btnPrintPdf') : $('btnPrintNow')).focus();
+  }
+
+  function closePrintPreview() {
+    if (!el.printPreviewModal || el.printPreviewModal.hidden) return;
+    el.printPreviewModal.hidden = true;
+    cleanupPrintSurface();
+    var target = printState.focus && printState.focus.getClientRects && printState.focus.getClientRects().length
+      ? printState.focus : $('brandMark');
+    printState.focus = null;
+    if (target && typeof target.focus === 'function') {
+      try { target.focus(); } catch (e) { void 0; }
+    }
+  }
+
+  async function executePrint(asPdf) {
+    if (!Print || !state.hasDocument) return;
+    var snap = printState.snapshot || await prepareDocumentSnapshot();
+    var opts = readPrintOptionsFromForm() || printState.options || Print.normalizeOptions();
+    printState.options = opts;
+    savePrintOptions(opts);
+    if (asPdf && RV.Native && typeof RV.Native.exportPdf === 'function') {
+      try {
+        var htmlDoc = Print.buildPreviewDocument(snap, opts);
+        var pdfName = Print.suggestedPdfName(snap.title);
+        var saved = await RV.Native.exportPdf(htmlDoc, pdfName, opts);
+        if (saved) toast(t('info.exported', { name: pdfName }), 'success');
+        return;
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+        toast(t('error.save', { name: Print.suggestedPdfName(snap.title), reason: error.message || String(error) }), 'error');
+        return;
+      }
+    }
+    cleanupPrintSurface();
+    var surface = Print.buildPrintSurface(snap, opts);
+    el.printSurface.setAttribute('dir', surface.dir);
+    el.printSurface.setAttribute('data-theme', surface.theme);
+    el.printSurface.innerHTML = surface.html;
+    el.printSurface.hidden = false;
+    var style = document.createElement('style');
+    style.id = 'printPageStyle';
+    style.textContent = surface.css;
+    document.head.appendChild(style);
+    document.documentElement.setAttribute('data-rv-printing', '1');
+    if (asPdf) {
+      printState.previousTitle = document.title;
+      document.title = Print.suggestedPdfBaseName(snap.title);
+      toast(t('print.pdfHint', { name: Print.suggestedPdfName(snap.title) }));
+    }
+    try {
+      if (typeof window.print === 'function') window.print();
+    } catch (e) {
+      cleanupPrintSurface();
+    }
   }
 
   /* --------------------------------------------------------- confirm dialog */
@@ -3166,6 +3369,7 @@
     el.btnReload.addEventListener('click', reloadFromDisk);
     el.btnBack.addEventListener('click', function () { goHistory(-1); });
     el.btnForward.addEventListener('click', function () { goHistory(1); });
+    el.btnPrint.addEventListener('click', function () { openPrintPreview('print'); });
     el.btnExport.addEventListener('click', exportHtml);
     el.btnTheme.addEventListener('click', toggleTheme);
     el.btnEmptyOpen.addEventListener('click', pickOpen);
@@ -3304,14 +3508,33 @@
       if (e.target === el.confirmModal) closeConfirm(null);
     });
 
+    $('btnPrintClose').addEventListener('click', closePrintPreview);
+    $('btnPrintCancel').addEventListener('click', closePrintPreview);
+    $('btnPrintNow').addEventListener('click', function () { executePrint(false); });
+    $('btnPrintPdf').addEventListener('click', function () { executePrint(true); });
+    el.printPreviewModal.addEventListener('mousedown', function (e) {
+      if (e.target === el.printPreviewModal) closePrintPreview();
+    });
+    var onPrintOptionChange = function () {
+      printState.options = readPrintOptionsFromForm();
+      savePrintOptions(printState.options);
+      refreshPrintPreview();
+    };
+    ['printPaper', 'printOrientation', 'printMargins', 'printTheme', 'printHeader', 'printShowLinks'].forEach(function (id) {
+      $(id).addEventListener('change', onPrintOptionChange);
+    });
+    $('printScale').addEventListener('input', onPrintOptionChange);
+    $('printPreviewFrame').addEventListener('load', updatePrintPageMetrics);
+
     document.addEventListener('keydown', function (e) {
       var key = shortcutKey(e);
-      if (el.confirmModal.hidden && el.helpModal.hidden && (e.ctrlKey || e.metaKey) && !e.altKey &&
+      if (el.confirmModal.hidden && el.helpModal.hidden && el.printPreviewModal.hidden && (e.ctrlKey || e.metaKey) && !e.altKey &&
           !$('previewFormatPanel').contains(e.target) && !$('previewEditDialog').contains(e.target) && (key === 'z' || key === 'y')) {
         e.preventDefault(); e.stopPropagation(); undoEdit(key === 'y' || e.shiftKey); return;
       }
       if (e.key === 'Tab') {
-        var modal = !el.confirmModal.hidden ? el.confirmModal : (!el.helpModal.hidden ? el.helpModal : null);
+        var modal = !el.confirmModal.hidden ? el.confirmModal
+          : (!el.printPreviewModal.hidden ? el.printPreviewModal : (!el.helpModal.hidden ? el.helpModal : null));
         if (!modal) return;
         var items = Array.prototype.filter.call(
           modal.querySelectorAll('button, select, input, [tabindex]:not([tabindex="-1"])'),
@@ -3326,6 +3549,7 @@
       }
       if (e.key !== 'Escape') return;
       if (!el.confirmModal.hidden) { closeConfirm(null); e.stopPropagation(); return; }
+      if (!el.printPreviewModal.hidden) { closePrintPreview(); e.stopPropagation(); return; }
       if (!el.helpModal.hidden) { showHelp(false); e.stopPropagation(); }
     });
   }
@@ -4194,7 +4418,7 @@
 
   function wireGlobalKeys() {
     document.addEventListener('keydown', function (e) {
-      if (!el.confirmModal.hidden || !el.helpModal.hidden || $('previewEditDialog').open || $('paneSizes').open) return;
+      if (!el.confirmModal.hidden || !el.helpModal.hidden || !el.printPreviewModal.hidden || $('previewEditDialog').open || $('paneSizes').open) return;
       if (e.isComposing || e.keyCode === 229) return;
       if (formatAnchor) {
         if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && shortcutKey(e) === 'l') {
@@ -4228,6 +4452,7 @@
       var key = shortcutKey(e);
       if (key === 's') { e.preventDefault(); save(e.shiftKey); return; }
       if (key === 'o') { e.preventDefault(); pickOpen(); return; }
+      if (key === 'p' && !e.shiftKey) { if (!state.hasDocument) return; e.preventDefault(); openPrintPreview('print'); return; }
       if (key === 'f' && e.shiftKey) { e.preventDefault(); openFind(); return; }
       if (key === 'l' && e.shiftKey) { e.preventDefault(); openPreviewFormat(); return; }
       if (key === 'e') { e.preventDefault(); setEditPreview(!state.editPreview); return; }
@@ -4273,6 +4498,7 @@
     window.addEventListener('beforeprint', function () {
       el.previewScroll.scrollTop = 0;
     });
+    window.addEventListener('afterprint', cleanupPrintSurface);
   }
 
   /* ------------------------------------------------------------------ sample */
@@ -4437,8 +4663,8 @@
       'baseUrl', 'editor', 'editorWrap', 'gutter', 'gutterInner', 'previewScroll', 'preview',
       'emptyState', 'resizer', 'fileName', 'fileState', 'fileInput', 'statusFile', 'statusPos',
       'statusCount', 'statusTasks', 'statusPerf', 'statusLang', 'statusEncoding', 'toasts',
-      'editorMeta', 'previewMeta', 'editBadge', 'helpModal', 'confirmModal',
-      'hljsLight', 'hljsDark', 'btnOpen', 'btnSave', 'btnSaveAs', 'btnReload',
+      'editorMeta', 'previewMeta', 'editBadge', 'helpModal', 'confirmModal', 'printPreviewModal', 'printSurface',
+      'hljsLight', 'hljsDark', 'btnOpen', 'btnSave', 'btnSaveAs', 'btnReload', 'btnPrint',
       'btnExport', 'btnTheme', 'btnWrap', 'btnSync', 'btnToc', 'btnEdit', 'btnFontUp',
       'btnFontDown', 'btnHelp', 'btnHelpClose', 'btnHelpDone', 'btnConfirmSave', 'btnBack', 'btnForward',
       'btnConfirmDiscard', 'btnConfirmCancel', 'btnEmptyOpen', 'btnEmptySample', 'fontValue',
@@ -4529,6 +4755,7 @@
       moveTabBack: function () { moveActiveTab(-1); },
       moveTabForward: function () { moveActiveTab(1); },
       close: function () { closeTab(activeTab.id); },
+      exportPdf: function () { openPrintPreview('pdf'); },
       verticalTabs: toggleTabLayout,
       canUndo: function () { return !!(activeTab && activeTab.undo.length); },
       canRedo: function () { return !!(activeTab && activeTab.redo.length); }
@@ -4590,6 +4817,9 @@
     setMode: setMode,
     setReadingFocus: setReadingFocus,
     save: save,
+    openPrintPreview: openPrintPreview,
+    closePrintPreview: closePrintPreview,
+    executePrint: executePrint,
     confirmDiscard: confirmDiscard,
     openNativePath: openNativePath,
     toast: toast,

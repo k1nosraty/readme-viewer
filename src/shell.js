@@ -5,7 +5,7 @@
   var menuButton, nav, toolbar, tocButton, overflowButton, overflowPanel, toolbarGroups, rankedGroups;
   var allTabsButton, allTabsPanel, menuCategories;
   var toolbarPrefs = { show: true, hidden: [] };
-  var toolbarKeys = ['files', 'navigation', 'modes', 'editing', 'previewFormat', 'direction', 'font', 'appearance', 'theme', 'wrap', 'sync', 'export', 'help'];
+  var toolbarKeys = ['files', 'navigation', 'modes', 'editing', 'previewFormat', 'direction', 'font', 'appearance', 'theme', 'wrap', 'sync', 'print', 'export', 'help'];
   function hideSub(focus) {
     if (!openSub) return;
     var trigger = openSub; openSub = null;
@@ -213,6 +213,11 @@
     document.querySelector('[data-shell-action="moveTabBack"]').disabled = selected <= 0;
     document.querySelector('[data-shell-action="moveTabForward"]').disabled = selected < 0 || selected >= tabs.length - 1;
     document.querySelector('[data-shell-action="resizeLayout"]').disabled = !actions.canResizeLayout();
+    var exportPdfBtn = document.querySelector('[data-shell-action="exportPdf"]');
+    if (exportPdfBtn) {
+      var printBtn = document.getElementById('btnPrint');
+      exportPdfBtn.disabled = !printBtn || printBtn.disabled;
+    }
   }
   function items(menu) {
     return Array.prototype.slice.call(menu.querySelectorAll('.menu-commands > button:not(:disabled), .menu-commands > .menu-submenu > button'));
