@@ -79,7 +79,10 @@ function fileName(path) {
 }
 function directory(path) {
   if (/^content:/i.test(path)) return null;
-  return path.replace(/\\/g, '/').replace(/\/[^/]*$/, '/');
+  var normalized = path.replace(/\\/g, '/').replace(/^\/\/\?\/(?:UNC\/)?/i, function (m) {
+    return /UNC\/$/i.test(m) ? '//' : '';
+  });
+  return normalized.replace(/\/[^/]*$/, '/');
 }
 async function handle(path, name, authorize = true, writable = true, grantSavedAssets = true) {
   name = name || fileName(path);

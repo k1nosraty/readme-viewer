@@ -316,7 +316,8 @@
     nav.addEventListener('keydown', function (event) {
       var rtl = document.documentElement.dir === 'rtl';
       var outward = rtl ? 'ArrowLeft' : 'ArrowRight', inward = rtl ? 'ArrowRight' : 'ArrowLeft';
-      if (openSub && (event.key === 'Escape' || (event.target.closest('.submenu-panel') && event.key === inward))) {
+      var inTextInput = event.target.tagName === 'INPUT' && event.target.type !== 'checkbox' && event.target.type !== 'radio';
+      if (openSub && (event.key === 'Escape' || (!inTextInput && event.target.closest('.submenu-panel') && event.key === inward))) {
         event.preventDefault(); event.stopPropagation(); hideSub(true); return;
       }
       if (event.target.hasAttribute('data-submenu') && (event.key === outward || event.key === 'ArrowDown')) {

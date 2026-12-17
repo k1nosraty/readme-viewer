@@ -109,8 +109,8 @@
         var m = /^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br>)?\s*/i.exec(body);
         if (!m) return '<blockquote>\n' + body + '</blockquote>\n';
         var kind = m[1].toLowerCase();
-        var rest = body.slice(m[0].length).replace(/^<\/p>\s*/, '');
-        if (rest.indexOf('<') !== 0 && rest) rest = '<p>' + rest;
+        var tail = body.slice(m[0].length);
+        var rest = /^<\/p>\s*/.test(tail) ? tail.replace(/^<\/p>\s*/, '') : (tail ? '<p>' + tail : '');
         return '<div class="markdown-alert markdown-alert-' + kind + '">' +
           '<p class="markdown-alert-title">' + esc(t('alert.' + kind)) + '</p>' + rest + '</div>\n';
       },

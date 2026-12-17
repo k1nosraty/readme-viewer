@@ -160,7 +160,10 @@
       var focused = document.activeElement === selector;
       block.setAttribute('data-diagram-layout', selector.value);
       render(block.parentNode).then(function () {
-        if (focused && document.activeElement === document.body && block.isConnected) block.querySelector('.diagram-layout select').focus();
+        if (focused && document.activeElement === document.body && block.isConnected) {
+          var next = block.querySelector('.diagram-layout select');
+          if (next) next.focus();
+        }
       });
     });
     if (/^\s*(?:flowchart|graph)\b/.test(source.textContent)) {

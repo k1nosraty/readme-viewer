@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var RV = window.RV = window.RV || {}, opening = null;
-  function available() { try { return typeof window.indexedDB !== 'undefined'; } catch (_) { return false; } }
+  function available() { try { return !!(window.indexedDB && typeof window.indexedDB.open === 'function'); } catch (_) { return false; } }
   function database() {
     if (opening) return opening;
     opening = new Promise(function (resolve, reject) {
@@ -20,18 +20,28 @@
     }).catch(function (error) { opening = null; throw error; });
     return opening;
   }
-  function transaction(mode, action) {
+  function transaction(mode, action, retried) {
     return database().then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx;
         // Older WebViews may not accept the durability option.
         try { tx = db.transaction('snapshots', mode, { durability: 'strict' }); }
-        catch (_) { tx = db.transaction('snapshots', mode); }
+        catch (err) {
+          if (err && err.name === 'InvalidStateError') { reject(err); return; }
+          try { tx = db.transaction('snapshots', mode); }
+          catch (err2) { reject(err2); return; }
+        }
         var request = action(tx.objectStore('snapshots'));
         tx.oncomplete = function () { resolve(request.result); };
         tx.onabort = function () { reject(tx.error || new Error('Draft transaction aborted.')); };
         tx.onerror = function () { /* onabort reports the failed transaction. */ };
       });
+    }).catch(function (error) {
+      if (!retried && error && error.name === 'InvalidStateError') {
+        opening = null;
+        return transaction(mode, action, true);
+      }
+      throw error;
     });
   }
   RV.Drafts = {

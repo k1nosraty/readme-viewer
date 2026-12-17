@@ -16,7 +16,7 @@
     var b = current.replace(/^v/, '').split(/[.+-]/).slice(0, 3).map(Number);
     if (a.concat(b).some(function (n) { return !Number.isSafeInteger(n); })) return false;
     for (var i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] > b[i]; }
-    return current.indexOf('-') >= 0;
+    return current.split('+')[0].indexOf('-') >= 0;
   }
   function status(key, args) { statusKey = key; statusArgs = args; render(); }
   function render() {
@@ -115,9 +115,9 @@
         if (event.event === 'Progress') received += event.data.chunkLength;
         if (total > 0) { progress.max = total; progress.value = Math.min(received, total); }
       }, { timeout: 60000 });
-      busy = false; close();
+      byId('serviceModal').hidden = true;
       if (!await app.confirmAllDirty()) { show('updates'); status('updates.cancelled'); return; }
-      show('updates'); busy = true; status('updates.installing');
+      show('updates'); status('updates.installing');
       await RV.Reading.saveSession();
       await update.install();
       installed = true; status('updates.installed');

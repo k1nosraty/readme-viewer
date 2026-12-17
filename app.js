@@ -693,7 +693,11 @@
       var index = tabs.indexOf(tab);
       tabs.splice(index, 1); activeTab = null;
       if (tab.editor && tab.editor !== el.editor && tab.editor.parentNode) tab.editor.parentNode.removeChild(tab.editor);
-      if (tabs.length) switchTab(tabs[Math.min(index, tabs.length - 1)].id, true);
+      if (tabs.length) {
+        var nextId = previous !== id && tabs.some(function (item) { return item.id === previous; })
+          ? previous : tabs[Math.min(index, tabs.length - 1)].id;
+        switchTab(nextId, true);
+      }
       else newTab();
       renderTabs(); return true;
     });
@@ -873,7 +877,6 @@
     eachNode('input[type=checkbox]', function (box) { box.disabled = true; box.removeAttribute('data-rv-task'); }, preview);
     eachNode('a[href]', function (link) {
       var href = link.getAttribute('href') || '';
-      link.setAttribute('data-comparison-href', href);
       if (href.charAt(0) === '#') {
         var fragment = href.slice(1);
         try { fragment = decodeURIComponent(fragment); } catch (err) { void 0; }
@@ -929,7 +932,6 @@
       var link = event.target.closest && event.target.closest('a[href]');
       if (!link) return;
       var href = link.getAttribute('href') || '';
-      link.setAttribute('data-comparison-href', href);
       if (href.charAt(0) === '#') {
         event.preventDefault();
         var target = document.getElementById(href.slice(1));
@@ -1649,7 +1651,7 @@
     var handle = state.handle;
     confirmDiscard().then(function (proceed) {
       if (!proceed || state.handle !== handle) return;
-      readHandle(handle).then(function (ok) {
+      readHandle(handle, true).then(function (ok) {
         if (ok) toast(t('info.reloaded', { name: state.name }), 'success');
       }).catch(function (err) {
         toast(t('error.read', { name: state.name }) + ': ' + ((err && err.message) || err), 'error');
@@ -1856,7 +1858,8 @@
     if (!state.hasDocument) return;
     return prepareDocumentSnapshot(function (snap) {
       var doc = Exporter.build(snap);
-      var name = (snap.title || 'README').replace(/\.[^.]+$/, '') + '.html';
+      var base = (snap.title || 'README').replace(/(.)\.[^.]+$/, '$1').trim();
+      var name = (base || 'README') + '.html';
       return download(doc, name, 'text/html;charset=utf-8').then(function () {
         toast(t('info.exported', { name: name }), 'success');
       }).catch(function (error) {
@@ -2033,7 +2036,7 @@
     savePrintOptions(opts);
     if (asPdf && RV.Native && typeof RV.Native.exportPdf === 'function') {
       try {
-        var htmlDoc = Print.buildPreviewDocument(snap, opts);
+        var htmlDoc = Print.buildPreviewDocument(snap, opts, 'print');
         var pdfName = Print.suggestedPdfName(snap.title);
         var saved = await RV.Native.exportPdf(htmlDoc, pdfName, opts);
         if (saved) toast(t('info.exported', { name: pdfName }), 'success');
@@ -3555,7 +3558,12 @@
 
     document.addEventListener('keydown', function (e) {
       var key = shortcutKey(e);
-      if (el.confirmModal.hidden && el.helpModal.hidden && el.printPreviewModal.hidden && (e.ctrlKey || e.metaKey) && !e.altKey &&
+      var inForeignInput = e.target && e.target !== el.editor &&
+        !(structuredPreview && structuredPreview.input === e.target) &&
+        (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
+      if (el.confirmModal.hidden && el.helpModal.hidden && el.printPreviewModal.hidden &&
+          !$('paneSizes').open && !e.isComposing && e.keyCode !== 229 && !inForeignInput &&
+          (e.ctrlKey || e.metaKey) && !e.altKey &&
           !$('previewFormatPanel').contains(e.target) && !$('previewEditDialog').contains(e.target) && (key === 'z' || key === 'y')) {
         e.preventDefault(); e.stopPropagation(); undoEdit(key === 'y' || e.shiftKey); return;
       }
@@ -4072,7 +4080,8 @@
       var top = el.previewScroll.scrollTop;
       return readHandle(h, true).then(function (ok) {
         if (!ok) return;
-        el.previewScroll.scrollTop = top;
+        if (markdownRender) markdownRender.restoreTop = top;
+        else el.previewScroll.scrollTop = top;
         toast(t('info.reloaded', { name: state.name }), 'info');
       });
     }).catch(function () { void 0; }).then(function () { watch.busy = false; });

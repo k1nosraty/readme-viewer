@@ -1111,6 +1111,7 @@ body.dragover .drop-hint { display: grid; }
   .layout, .panes { display: block; }
   .preview { overflow: visible; padding: 0; }
   .markdown-body { max-inline-size: none; }
+  .markdown-body > * { max-inline-size: none !important; margin-inline: 0; }
   .heading-anchor, .code-copy { display: none !important; }
   .markdown-body h1,
   .markdown-body h2,

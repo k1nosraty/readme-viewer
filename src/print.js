@@ -159,13 +159,13 @@
   /**
    * Build a full standalone HTML document for the live Print Preview iframe.
    */
-  function buildPreviewDocument(doc, options) {
+  function buildPreviewDocument(doc, options, mode) {
     var opts = normalizeOptions(options);
     var theme = resolveTheme(opts, doc && doc.theme);
     var dir = doc && (doc.dir === 'rtl' || doc.dir === 'ltr') ? doc.dir : 'auto';
     var title = (doc && doc.title) || 'README';
     var header = opts.includeHeader ? buildHeaderHtml(title, formatDate(doc && doc.date, doc && doc.locale), dir) : '';
-    var printCss = buildPrintCss(opts, doc && doc.theme, 'preview');
+    var printCss = buildPrintCss(opts, doc && doc.theme, mode === 'print' ? 'print' : 'preview');
     return Exporter.build({
       title: title,
       html: header + String((doc && doc.html) || ''),
@@ -203,6 +203,7 @@
       '    background: ' + (dark ? '#0d1117' : '#ffffff') + ' !important;',
       '    color: ' + (dark ? '#e6edf3' : '#1f2328') + ' !important;',
       '  }',
+      '  html[data-rv-printing="1"] #printSurface > * { max-inline-size: none !important; margin-inline: 0; }',
       '  html[data-rv-printing="1"] #printSurface .print-doc-header {',
       '    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;',
       '    padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid ' + (dark ? '#3d444d' : '#d1d9e0') + ';',

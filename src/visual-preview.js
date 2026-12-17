@@ -173,7 +173,7 @@
           }).catch(function () { if (!disposed) message('visual.htmlError'); });
         } else {
           var policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; base-uri \'none\'; form-action \'none\'">';
-          mountFrame('data:text/html;charset=utf-8,' + encodeURIComponent(page.replace('<head>', '<head>' + policy)));
+          mountFrame('data:text/html;charset=utf-8,' + encodeURIComponent(page.replace(/<head\b[^>]*>/i, '$&' + policy)));
         }
       },
       dispose: function () {
