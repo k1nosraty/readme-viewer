@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 2.4.0 — 2026-12-17
+
+- Add a live **Print Preview** dialog (`Ctrl+P`, **File → Print…**, and the toolbar Print button) with paper size (`A4`, `Letter`, `Legal`), orientation, margins, scale, light ink-saving or current theme colors, optional title/date header, optional link URLs, and estimated page breaks.
+- Add **Export as PDF…** from **File → Export as PDF…** and Print Preview, preserving clean vector typography, RTL/Persian layout, syntax highlighting, and Mermaid diagrams.
+- Fix keyboard and editing edge cases: keep `Ctrl+Z`/`Ctrl+Y` scoped to the document editor instead of Find/Filter/Base URL inputs, allow `ArrowLeft`/`ArrowRight` inside the Base URL input without closing File settings, and keep the active tab selected when closing a background tab.
+- Fix GitHub alerts starting with inline formatting (`**bold**`, `` `code` ``), HTML visual preview CSP injection when `<head>` has attributes, scroll restoration on auto-reload of large documents, duplicate reload toasts, dotfile HTML export names, updater confirmation race conditions, IndexedDB null/closed-state handling, and Windows verbatim directory path normalization.
+
 ## 2.3.0 — 2026-11-30
 
 - Remember the last opened directory and use it as the starting location for subsequent file picker dialogs.

@@ -1,7 +1,8 @@
-# README Viewer 2.3.0
+# README Viewer 2.4.0
 
-- Remember the last opened directory and use it as the starting location for subsequent file picker dialogs, including across application restarts.
-- Support dropping folders onto the application and recursively discover all supported files, including those in nested directories. Open each file in a separate tab.
+- Add a live **Print Preview** dialog (`Ctrl+P`, **File → Print…**, and the toolbar Print button) with configurable paper size (`A4`, `Letter`, `Legal`), orientation, margins, scale, ink-saving light or current theme colors, optional title/date header, optional link URLs, and page-break guides.
+- Add **Export as PDF…** from **File → Export as PDF…** and inside Print Preview, preserving crisp vector text, Persian/Arabic RTL layout, syntax highlighting, and offline Mermaid diagrams.
+- Fix keyboard, tab, Markdown alert, HTML preview CSP, updater, IndexedDB, reload, and Windows path edge cases found in a full codebase audit.
 
 ## Downloads and upgrades
 
