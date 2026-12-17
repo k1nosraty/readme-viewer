@@ -122,12 +122,13 @@
     var theme = resolveTheme(opts, appTheme);
     var dark = theme === 'dark';
     var fontPx = (16 * opts.scale / 100).toFixed(2);
+    var previewPadPct = (dim.marginMm / dim.widthMm * 100).toFixed(2);
     var rules = [
       '@page { size: ' + dim.cssPaper + ' ' + dim.orientation + '; margin: ' + dim.marginMm + 'mm; }',
       'html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
       'body { font-size: ' + fontPx + 'px; }',
       mode === 'preview'
-        ? 'body { display: block; margin: 0; padding: ' + dim.marginMm + 'mm; min-height: ' + dim.heightMm + 'mm; }'
+        ? 'body { display: block; margin: 0; padding: ' + previewPadPct + '%; }'
         : 'body { display: block; margin: 0; padding: 0; }',
       'main.markdown-body { max-width: none; width: 100%; }',
       '.print-doc-header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px;' +

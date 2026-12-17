@@ -1112,27 +1112,27 @@ body.dragover .drop-hint { display: grid; }
   .preview { overflow: visible; padding: 0; }
   .markdown-body { max-inline-size: none; }
   .heading-anchor, .code-copy { display: none !important; }
+  .markdown-body h1,
+  .markdown-body h2,
+  .markdown-body h3,
+  .markdown-body h4,
+  .markdown-body h5,
+  .markdown-body h6 { break-after: avoid; page-break-after: avoid; }
+  .markdown-body pre,
+  .markdown-body blockquote,
+  .markdown-body .markdown-alert,
+  .markdown-body .diagram-rendered,
+  .markdown-body .code-block,
+  .markdown-body figure,
+  .markdown-body tr,
+  .markdown-body img { break-inside: avoid; page-break-inside: avoid; }
+  .markdown-body pre,
+  .markdown-body pre code,
+  .markdown-body .code-line { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .markdown-body .table-wrap { width: 100%; overflow: visible; }
+  .markdown-body table { display: table; width: 100%; max-width: 100%; }
   html[data-rv-printing="1"] body > :not(#printSurface) { display: none !important; }
   html[data-rv-printing="1"] #printSurface { display: block !important; max-inline-size: none; padding: 0; }
-  html[data-rv-printing="1"] #printSurface h1,
-  html[data-rv-printing="1"] #printSurface h2,
-  html[data-rv-printing="1"] #printSurface h3,
-  html[data-rv-printing="1"] #printSurface h4,
-  html[data-rv-printing="1"] #printSurface h5,
-  html[data-rv-printing="1"] #printSurface h6 { break-after: avoid; page-break-after: avoid; }
-  html[data-rv-printing="1"] #printSurface pre,
-  html[data-rv-printing="1"] #printSurface blockquote,
-  html[data-rv-printing="1"] #printSurface .markdown-alert,
-  html[data-rv-printing="1"] #printSurface .diagram-rendered,
-  html[data-rv-printing="1"] #printSurface .code-block,
-  html[data-rv-printing="1"] #printSurface figure,
-  html[data-rv-printing="1"] #printSurface tr,
-  html[data-rv-printing="1"] #printSurface img { break-inside: avoid; page-break-inside: avoid; }
-  html[data-rv-printing="1"] #printSurface pre,
-  html[data-rv-printing="1"] #printSurface pre code,
-  html[data-rv-printing="1"] #printSurface .code-line { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
-  html[data-rv-printing="1"] #printSurface .table-wrap { width: 100%; overflow: visible; }
-  html[data-rv-printing="1"] #printSurface table { display: table; width: 100%; max-width: 100%; }
 }
 
 /* GitHub alerts */

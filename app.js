@@ -1874,7 +1874,10 @@
     mode: 'print',
     snapshot: null,
     options: Print ? Print.normalizeOptions() : null,
-    previousTitle: null
+    previousTitle: null,
+    restoreTheme: false,
+    requestId: 0,
+    scaleTimer: 0
   };
 
   function loadPrintOptions() {
@@ -1932,6 +1935,7 @@
     try {
       var doc = frame.contentDocument;
       if (doc && doc.documentElement) {
+        frame.style.height = '1px';
         var measured = Math.max(doc.documentElement.scrollHeight || 0, doc.body ? doc.body.scrollHeight : 0);
         if (measured > 0) contentHeight = Math.max(singlePageHeight, measured);
       }
@@ -1968,6 +1972,10 @@
       document.title = printState.previousTitle;
       printState.previousTitle = null;
     }
+    if (printState.restoreTheme) {
+      printState.restoreTheme = false;
+      applyTheme();
+    }
     document.documentElement.removeAttribute('data-rv-printing');
     var style = $('printPageStyle');
     if (style && style.parentNode) style.parentNode.removeChild(style);
@@ -1979,6 +1987,7 @@
 
   async function openPrintPreview(mode) {
     if (!state.hasDocument || !Print) return;
+    var requestId = ++printState.requestId;
     printState.mode = mode === 'pdf' ? 'pdf' : 'print';
     printState.focus = document.activeElement;
     if (RV.Shell) {
@@ -1991,15 +2000,22 @@
     $('printPreviewTitle').textContent = t(isPdf ? 'print.titlePdf' : 'print.title');
     $('btnPrintPdf').classList.toggle('btn-primary', isPdf);
     $('btnPrintNow').classList.toggle('btn-primary', !isPdf);
-    printState.snapshot = await prepareDocumentSnapshot();
+    var snap = await prepareDocumentSnapshot();
+    if (requestId !== printState.requestId || !state.hasDocument) return;
+    printState.snapshot = snap;
     el.printPreviewModal.hidden = false;
     refreshPrintPreview();
     (isPdf ? $('btnPrintPdf') : $('btnPrintNow')).focus();
   }
 
   function closePrintPreview() {
+    printState.requestId++;
+    clearTimeout(printState.scaleTimer);
     if (!el.printPreviewModal || el.printPreviewModal.hidden) return;
     el.printPreviewModal.hidden = true;
+    printState.snapshot = null;
+    $('printPreviewFrame').srcdoc = '';
+    $('printPageGuides').replaceChildren();
     cleanupPrintSurface();
     var target = printState.focus && printState.focus.getClientRects && printState.focus.getClientRects().length
       ? printState.focus : $('brandMark');
@@ -2038,6 +2054,12 @@
     style.id = 'printPageStyle';
     style.textContent = surface.css;
     document.head.appendChild(style);
+    if (document.documentElement.getAttribute('data-theme') !== surface.theme) {
+      printState.restoreTheme = true;
+      document.documentElement.setAttribute('data-theme', surface.theme);
+      el.hljsLight.disabled = surface.theme === 'dark';
+      el.hljsDark.disabled = surface.theme !== 'dark';
+    }
     document.documentElement.setAttribute('data-rv-printing', '1');
     if (asPdf) {
       printState.previousTitle = document.title;
@@ -3516,14 +3538,19 @@
       if (e.target === el.printPreviewModal) closePrintPreview();
     });
     var onPrintOptionChange = function () {
+      clearTimeout(printState.scaleTimer);
       printState.options = readPrintOptionsFromForm();
       savePrintOptions(printState.options);
       refreshPrintPreview();
     };
-    ['printPaper', 'printOrientation', 'printMargins', 'printTheme', 'printHeader', 'printShowLinks'].forEach(function (id) {
+    ['printPaper', 'printOrientation', 'printMargins', 'printTheme', 'printHeader', 'printShowLinks', 'printScale'].forEach(function (id) {
       $(id).addEventListener('change', onPrintOptionChange);
     });
-    $('printScale').addEventListener('input', onPrintOptionChange);
+    $('printScale').addEventListener('input', function () {
+      $('printScaleValue').textContent = $('printScale').value + '%';
+      clearTimeout(printState.scaleTimer);
+      printState.scaleTimer = setTimeout(onPrintOptionChange, 120);
+    });
     $('printPreviewFrame').addEventListener('load', updatePrintPageMetrics);
 
     document.addEventListener('keydown', function (e) {
@@ -4475,6 +4502,7 @@
       placeWorkspaceActions();
       refreshComparison();
       applySidebar();
+      if (!el.printPreviewModal.hidden) updatePrintPageMetrics();
       el.gutterInner.style.transform = 'translateY(' + (-el.editor.scrollTop) + 'px)';
       if (resizeQueued) return;
       resizeQueued = true;

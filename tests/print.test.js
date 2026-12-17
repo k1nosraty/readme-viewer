@@ -72,6 +72,7 @@ test('Print.buildPreviewDocument builds standalone print HTML with @page, header
   assert.match(html, /print-doc-header/);
   assert.match(html, /&lt;script&gt;x&lt;\/script&gt;\.md/);
   assert.match(html, /a\[href\^="https:\/\/"\]::after/);
+  assert.doesNotMatch(html, /min-height:\s*\d+(?:\.\d+)?mm/);
   assert.doesNotMatch(html, /<script>/);
 });
 
@@ -135,9 +136,33 @@ test('Print Preview modal opens via Ctrl+P and File -> Export as PDF, updates li
   assert.equal(document.getElementById('printSurface').hidden, true);
   assert.equal(document.getElementById('printPageStyle'), null);
 
-  // Escape closes Print Preview
+  // Escape closes Print Preview and clears preview iframe
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(modal.hidden, true);
+  assert.equal(frame.srcdoc, '');
+
+  // Dark app + Light ink-saving print temporarily applies light theme & syntax CSS, then restores dark on afterprint
+  document.getElementById('btnTheme').click();
+  assert.equal(document.documentElement.getAttribute('data-theme'), 'dark');
+  document.getElementById('btnPrint').click();
+  await harness.settle(60);
+  let themeDuringPrint = '';
+  let hljsLightDisabledDuringPrint = true;
+  window.print = () => {
+    printCalls++;
+    titleDuringPrint = document.title;
+    themeDuringPrint = document.documentElement.getAttribute('data-theme');
+    hljsLightDisabledDuringPrint = document.getElementById('hljsLight').disabled;
+  };
+  document.getElementById('btnPrintNow').click();
+  await harness.settle(40);
+  assert.equal(themeDuringPrint, 'light');
+  assert.equal(hljsLightDisabledDuringPrint, false);
+  window.dispatchEvent(new window.Event('afterprint'));
+  assert.equal(document.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(document.getElementById('hljsLight').disabled, true);
+  document.getElementById('btnPrintCancel').click();
+  document.getElementById('btnTheme').click();
 
   // Open via File -> Export as PDF…
   document.getElementById('brandMark').click();
@@ -151,7 +176,7 @@ test('Print Preview modal opens via Ctrl+P and File -> Export as PDF, updates li
   const titleBefore = document.title;
   document.getElementById('btnPrintPdf').click();
   await harness.settle(40);
-  assert.equal(printCalls, 2);
+  assert.equal(printCalls, 3);
   assert.equal(titleDuringPrint, 'guide');
   window.dispatchEvent(new window.Event('afterprint'));
   assert.equal(document.title, titleBefore);
@@ -166,7 +191,7 @@ test('Print Preview modal opens via Ctrl+P and File -> Export as PDF, updates li
   });
   document.getElementById('btnPrintPdf').click();
   await harness.settle(40);
-  assert.equal(printCalls, 2, 'native exportPdf should bypass window.print');
+  assert.equal(printCalls, 3, 'native exportPdf should bypass window.print');
   assert.equal(nativePdfArgs.pdfName, 'guide.pdf');
   assert.match(nativePdfArgs.htmlDoc, /Release Guide/);
 
